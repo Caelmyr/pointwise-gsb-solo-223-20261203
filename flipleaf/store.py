@@ -41,15 +41,28 @@ CREATE TABLE IF NOT EXISTS finding (
   id TEXT PRIMARY KEY, module TEXT NOT NULL REFERENCES module(id), title TEXT NOT NULL,
   operation TEXT NOT NULL, result TEXT NOT NULL, inputs TEXT NOT NULL, preview BLOB, created TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS handover (
+  id TEXT PRIMARY KEY, module TEXT NOT NULL REFERENCES module(id),
+  work_card TEXT NOT NULL, candidates TEXT NOT NULL, adopted TEXT NOT NULL,
+  title TEXT NOT NULL, created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handover_run (
+  id TEXT PRIMARY KEY, handover TEXT NOT NULL REFERENCES handover(id),
+  report TEXT NOT NULL, created TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS photo_module ON photo(module, created);
 CREATE INDEX IF NOT EXISTS assembly_module ON assembly(module, created);
 CREATE INDEX IF NOT EXISTS receipt_assembly ON receipt(assembly);
+CREATE INDEX IF NOT EXISTS handover_module ON handover(module, created);
+CREATE INDEX IF NOT EXISTS handover_run_handover ON handover_run(handover);
 """
 MAX_MODULE_STORAGE = 240 * 1024**2
 MAX_REGISTRATIONS = 18
 MAX_ASSEMBLIES = 45
 MAX_RECEIPTS = 45
 MAX_FINDINGS = 80
+MAX_HANDOVERS = 40
+MAX_HANDOVER_RUNS = 60
 
 
 def digest(raw):
@@ -308,3 +321,44 @@ class Store:
                     handle.execute("INSERT INTO registration VALUES(?,?,?,?)",(uuid4().hex,identifier,pack(row["registration"]),created))
                 result.append(identifier)
         return result
+
+    def keep_handover(self,module,work_card,candidates,adopted):
+        identity=uuid4().hex
+        with self.db(write=True) as handle:
+            used=handle.execute("SELECT count(*) FROM handover WHERE module=?",(module,)).fetchone()[0]
+            if used>=MAX_HANDOVERS:
+                raise InputError("This module reached its sign handover limit.")
+            handle.execute("INSERT INTO handover (id,module,work_card,candidates,adopted,title,created) VALUES(?,?,?,?,?,?,?)",(
+                identity,module,pack(work_card),pack(candidates),pack(adopted),work_card["title"],now_iso()))
+        return identity
+
+    def handovers(self,module):
+        with self.db() as handle:
+            rows=handle.execute("SELECT * FROM handover WHERE module=? ORDER BY rowid DESC",(module,)).fetchall()
+        return [{"id":row["id"],"title":row["title"],"created":row["created"],
+                 "work_card":unpack(row,"work_card"),"candidates":unpack(row,"candidates"),
+                 "adopted":unpack(row,"adopted")} for row in rows]
+
+    def handover(self,module,identity):
+        record_id(identity,"sign handover")
+        with self.db() as handle:
+            row=handle.execute("SELECT * FROM handover WHERE module=? AND id=?",(module,identity)).fetchone()
+        if row is None:
+            raise Absent("No sign handover with that ID belongs to the module.")
+        return {"id":row["id"],"title":row["title"],"created":row["created"],
+                "work_card":unpack(row,"work_card"),"candidates":unpack(row,"candidates"),
+                "adopted":unpack(row,"adopted")}
+
+    def keep_handover_run(self,handover,report):
+        identity=uuid4().hex
+        with self.db(write=True) as handle:
+            used=handle.execute("SELECT count(*) FROM handover_run WHERE handover=?",(handover,)).fetchone()[0]
+            if used>=MAX_HANDOVER_RUNS:
+                raise InputError("This handover reached its acceptance run limit.")
+            handle.execute("INSERT INTO handover_run (id,handover,report,created) VALUES(?,?,?,?)",(identity,handover,pack(report),now_iso()))
+        return identity
+
+    def handover_runs(self,handover):
+        with self.db() as handle:
+            rows=handle.execute("SELECT * FROM handover_run WHERE handover=? ORDER BY rowid DESC",(handover,)).fetchall()
+        return [{"id":row["id"],"created":row["created"],**unpack(row,"report")} for row in rows]

@@ -5,7 +5,7 @@ const all = (locator) => [...document.querySelectorAll(locator)];
 const make = (tag, content) => Object.assign(document.createElement(tag), content == null ? {} : {textContent:content});
 const mf = q("#measure-form");
 const context = {page:null, modules:[], capture:null, current:null, stop:0, mode:"source", points:[], registering:false,
-  operations:{}, imageUrl:null};
+  operations:{}, imageUrl:null, handover:null, handoverFrames:[]};
 const fieldModes = {
   native:["capture","position"], position:["capture","position"], pivot:["capture"], border:["capture"],
   aperture:["capture"], serial:["capture"], counter:["capture"], witness:["capture","assembly","station"],
@@ -132,7 +132,7 @@ async function openModule(id,preserve=false) {
   q("#synthetic").hidden=!item.synthetic;
   text("#module-physical",`${item.width_mm} × ${item.height_mm} mm · ${item.stations} positions`);
   q("#photo-form").dataset.module=id;
-  buildOptions(); fillOriginals(); leafSlots(); receiptSlots();
+  buildOptions(); fillOriginals(); leafSlots(); receiptSlots(); refreshHandoverChoices();
   if (photoRows().length) await choosePhoto(preserve&&old ? old : photoRows()[0].id);
   else {
     q("#source-photo").hidden=true; q("#source-empty").hidden=false; q("#source-file").hidden=true;
@@ -342,6 +342,16 @@ on(q("#demo"),"click",async()=>{
   await moduleChoices(demo.id); await openModule(demo.id);
   q("#receipt-form [name=counter]").value=JSON.stringify(demo.counter_marks);
 });
+on(q("#demo-handover"),"click",async()=>{
+  message("Generating the two spare wheels and sign handover work card…");
+  const trainer=await request("/api/demo-handover",{});
+  await moduleChoices(trainer.id); await openModule(trainer.id);
+  const form=q("#handover-card");
+  form.elements.left_assembly.value=trainer.left_order;
+  form.elements.right_assembly.value=trainer.right_order;
+  displayTab("handover");
+  message("Two-wheel trainer ready: plan both control tables, then adopt one.");
+});
 on(q("#module-select"),"change",e=>e.target.value&&openModule(e.target.value));
 on(q("#new-module"),"click",()=>q("#module-modal").showModal());
 on(q("#cancel-module"),"click",()=>q("#module-modal").close());
@@ -430,6 +440,133 @@ on(q("#replay"),"click",async()=>{
   if (!active) throw new Error("Choose a saved finding.");
   const result=await request(modulePath(`/findings/${active}/replay`),{});
   message(`Retained measurement ${result.status}.`);
+});
+
+// --- Sign handover -----------------------------------------------------------
+function handoverPath(suffix="") {
+  if (!context.handover) throw new Error("Keep a sign handover first.");
+  return modulePath(`/handovers/${context.handover.id}${suffix}`);
+}
+function splitPairs(value) {
+  return value.split(",").map(token => token.trim().toUpperCase()).filter(Boolean)
+    .map(pair => { if (pair.length !== 2) throw new Error("Each approved combination needs exactly two symbols.");
+      return [pair[0], pair[1]]; });
+}
+function handoverCardBody() {
+  const f = submitted(q("#handover-card"));
+  return {
+    title: f.title,
+    left_assembly: f.left_assembly, right_assembly: f.right_assembly,
+    start_symbols: [f.start[0], f.start[1]], target_symbols: [f.target[0], f.target[1]],
+    approved_combinations: splitPairs(f.approved),
+    left_delay: f.left_delay.split(",").map(Number), right_delay: f.right_delay.split(",").map(Number),
+    deadline_ms: Number(f.deadline_ms), max_cover_ms: Number(f.max_cover_ms),
+    left_code_point:[58,288], right_code_point:[447,288], shutter_point:[407,288],
+    shutter_closed:[35,120,150], shutter_open:[220,162,68],
+    stop_code_map:[[34,"A"],[217,"B"]],
+  };
+}
+async function refreshHandoverChoices() {
+  if (!context.page) return;
+  const data = await request(modulePath("/handovers"));
+  const list = q("#handover-list"); list.replaceChildren();
+  for (const item of data.handovers) {
+    const row = make("div"); row.className = "receipt";
+    const btn = make("button", `${item.title} · ${item.adopted.strategy}`);
+    btn.className = "secondary";
+    on(btn,"click",()=>chooseHandover(item.id));
+    row.append(btn); list.append(row);
+  }
+  buildFramePicker();
+}
+async function chooseHandover(id) {
+  context.handover = await request(modulePath(`/handovers/${id}`));
+  const h = context.handover, a = h.adopted;
+  q("#handover-detail").textContent =
+    `Strategy ${a.strategy}\nLeft start ${a.start_commands_ms.left} ms · right start ${a.start_commands_ms.right} ms\n` +
+    `Continuous cover ${a.continuous_cover_ms} ms · guaranteed target visible at ${a.guaranteed_target_visible_ms} ms\n` +
+    `Visible at all times: ${a.visible_at_all_times} · deadline met: ${a.deadline_met}`;
+  q("#handover-zip").href = handoverPath("/archive"); q("#handover-zip").hidden = false;
+  renderRuns(h.runs); buildFramePicker();
+}
+function renderRuns(runs) {
+  const box = q("#run-list"); box.replaceChildren();
+  for (const run of runs) {
+    const row = make("div"); row.className = "receipt";
+    const tone = run.status === "verified" ? "" : "bad";
+    const btn = make("button", `${run.title} · ${run.status}`);
+    btn.className = "secondary"; if (tone) btn.classList.add("bad");
+    on(btn,"click",()=>showRun(run));
+    row.append(btn, actionLink("ZIP", handoverPath(`/archive?run=${run.id}`)));
+    box.append(row);
+  }
+}
+function showRun(run) {
+  const lines = [
+    `Status: ${run.status}`, `First visible combination: ${run.first_visible_combination ?? "unread"}`,
+    `First target visible: ${run.first_target_visible_ms ?? "never"} ms · deadline met: ${run.deadline_met}`,
+  ];
+  for (const bad of run.illegal_visible) lines.push(`ILLEGAL ${bad.combination} visible at ${bad.elapsed_ms} ms`);
+  for (const miss of run.missing_reads) lines.push(`Needs proof @${miss.elapsed_ms}: ${miss.reason}`);
+  for (const ev of run.event_coverage.pending_events) lines.push(`Pending ${ev.event}: ${ev.reason}`);
+  q("#accept-readout").textContent = lines.join("\n");
+}
+function buildFramePicker() {
+  const zone = q("#frame-picker"); if (!zone) return;
+  zone.replaceChildren();
+  const frames = context.page ? context.page.photos.filter(p => p.data.kind === "motion") : [];
+  context.handoverFrames = frames;
+  for (const photo of frames) {
+    const label = make("label"); label.className = "slot";
+    const check = document.createElement("input"); check.type = "checkbox"; check.value = photo.id;
+    const time = document.createElement("input"); time.type = "number"; time.dataset.photo = photo.id;
+    time.value = photo.data.elapsed_ms ?? 0; time.style.width = "6em";
+    label.append(check, make("span", photo.data.title), time);
+    zone.append(label);
+  }
+}
+on(q("#handover-plan"),"click",async ()=>{
+  const body = handoverCardBody();
+  const answer = await request(modulePath("/handover/plan"), body);
+  q("#handover-candidates").textContent = answer.candidates.map(c =>
+    `${c.strategy}: ${c.feasible ? "feasible" : "NOT feasible"}, target@${c.guaranteed_target_visible_ms}ms, ` +
+    `cover ${c.continuous_cover_ms}ms, all-visible ${c.visible_at_all_times}`).join("\n");
+  message("Both control tables planned over all allowed drop instants.");
+});
+on(q("#handover-card"),"submit",async e=>{
+  const body = handoverCardBody();
+  body.strategy = submitted(e.currentTarget).strategy;
+  const saved = await request(modulePath("/handovers"), body);
+  await refreshHandoverChoices(); await chooseHandover(saved.handover.id);
+  message("One control table adopted and retained.");
+});
+on(q("#frame-preview"),"click",async ()=>{
+  const f = submitted(q("#frame-form"));
+  const blob = await request(handoverPath("/frame"),
+    {left_symbol:f.left_symbol, right_symbol:f.right_symbol, shutter:f.shutter}, {blob:true});
+  const url = URL.createObjectURL(blob);
+  const img = q("#frame-image"); img.src = url; img.hidden = false;
+  q("#frame-readout").textContent = `Preview ${f.left_symbol}${f.right_symbol} · shutter ${f.shutter}.`;
+});
+on(q("#frame-keep"),"click",async ()=>{
+  const f = submitted(q("#frame-form"));
+  const ans = await request(handoverPath("/frame"),
+    {left_symbol:f.left_symbol, right_symbol:f.right_symbol, shutter:f.shutter,
+     keep:true, elapsed_ms:Number(f.elapsed_ms)});
+  message(`Frame original kept (${ans.bytes} bytes).`);
+  context.page = await request(modulePath()); buildOptions(); buildFramePicker();
+});
+on(q("#accept-form"),"submit",async e=>{
+  const frames = [...q("#frame-picker input[type=checkbox]:checked")].map(check => {
+    const time = q(`#frame-picker input[data-photo="${check.value}"]`);
+    return {photo:check.value, elapsed_ms:Number(time.value)};
+  }).sort((a,b)=>a.elapsed_ms-b.elapsed_ms);
+  if (frames.length < 2) throw new Error("Select at least two trigger-clock frames.");
+  const f = submitted(e.currentTarget);
+  const answer = await request(handoverPath("/accept"), {title:f.title, frames});
+  context.handover = await request(handoverPath(""));
+  renderRuns(context.handover.runs); showRun(answer.run); buildFramePicker();
+  message(`Acceptance ${answer.run.status}.`);
 });
 
 async function start() {

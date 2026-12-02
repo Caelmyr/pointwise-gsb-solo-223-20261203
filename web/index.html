@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlipLeaf Bench</title><link rel="stylesheet" href="/assets/bench.css"></head>
 <body>
-<header><div class="identity"><span aria-hidden="true" class="flag">F</span><div><strong>FlipLeaf Bench</strong><small>Mechanical display workshop</small></div></div><button id="demo">Open example wheel</button></header>
+<header><div class="identity"><span aria-hidden="true" class="flag">F</span><div><strong>FlipLeaf Bench</strong><small>Mechanical display workshop</small></div></div><div class="actions"><button class="secondary" id="demo-handover">Two-wheel trainer</button><button id="demo">Open example wheel</button></div></header>
 <div class="workspace">
 <aside class="rail">
   <label for="module-select">Module library</label><select id="module-select"></select><button class="secondary" id="new-module">New module</button>
   <p id="module-physical"></p><h2>Evidence originals</h2><div id="photo-list"></div>
 </aside>
 <main>
-<nav aria-label="Workshop pages"><button data-tab="photos" class="active">Originals</button><button data-tab="wheel">Wheel &amp; prints</button><button data-tab="receipts">Stop receipts</button><button data-tab="measure">Diagnostics</button></nav>
+<nav aria-label="Workshop pages"><button data-tab="photos" class="active">Originals</button><button data-tab="wheel">Wheel &amp; prints</button><button data-tab="receipts">Stop receipts</button><button data-tab="handover">Sign handover</button><button data-tab="measure">Diagnostics</button></nav>
 <p id="status" role="status"></p><div id="synthetic" class="alert" hidden>Generated practice photos and simulated wheel. These readings are not field observations.</div>
 <section id="photos" class="tab">
 <h1>Originals</h1><p class="hint">Keep the leaf's two originals distinct from the installed stop photographs.</p>
@@ -50,6 +50,41 @@
 <label>Physical counter marks (optional JSON, most significant first)<textarea name="counter" rows="2" placeholder="[[54,290],[94,290],[134,290]]"></textarea></label><button type="submit">Check independent stops</button></form>
 </div><div class="stack"><article class="card pad"><h2>Saved receipts</h2><div id="receipt-list"></div><div id="receipt-rows" class="scroll"></div></article><details class="card"><summary>Check a bundle</summary><form id="check-bundle" class="pad fields"><label>Evidence ZIP<input name="archive" type="file" accept=".zip" required></label><button>Verify bytes</button></form></details></div></div>
 </section>
+<section id="handover" class="tab" hidden>
+<h1>Sign handover</h1><p class="hint">One executable control table that stays safe under every real drop instant still allowed by the work card. Acceptance reads each frame's native stop and shutter codes, then checks the complete glyphs while the shutter is open.</p>
+<div class="columns"><div class="stack">
+<details class="card" open><summary>Work card and control table</summary><form id="handover-card" class="pad fields">
+<label>Handover title<input name="title" value="AA to BB handover"></label>
+<div class="pair"><label>Left retained wheel<select name="left_assembly" data-pick="assemblies"></select></label><label>Right retained wheel<select name="right_assembly" data-pick="assemblies"></select></label></div>
+<div class="pair"><label>Start combination<input name="start" value="AA"></label><label>Target combination<input name="target" value="BB"></label></div>
+<label>Approved complete combinations (comma separated)<input name="approved" value="AA,AB,BB"></label>
+<div class="pair"><label>Left drop interval ms<input name="left_delay" value="60,110"></label><label>Right drop interval ms<input name="right_delay" value="80,120"></label></div>
+<div class="pair"><label>Stable deadline ms<input name="deadline_ms" type="number" value="180"></label><label>Max continuous cover ms<input name="max_cover_ms" type="number" value="65"></label></div>
+<div class="actions"><button type="button" id="handover-plan" class="secondary">Plan both tables</button></div>
+<p id="handover-candidates" class="readout"></p>
+<label>Adopt one strategy<select name="strategy"><option value="full-visible">Full visible (later, no blind interval)</option><option value="covered">Covered (earlier target, one shutter cover)</option></select></label>
+<button type="submit">Keep this single control table</button>
+</form></details>
+<details class="card" open><summary>Retained handovers</summary><div id="handover-list" class="scroll pad"></div></details>
+</div>
+<div class="stack">
+<article class="card pad"><h2>Adopted control table</h2><div id="handover-detail" class="readout">Plan and keep a handover to inspect it.</div>
+<div class="actions"><a id="handover-zip" class="secondary" hidden download>Download control table ZIP</a></div></article>
+<details class="card" open><summary>Synthetic teaching-aid frame</summary><form id="frame-form" class="pad fields">
+<div class="pair"><label>Left symbol<input name="left_symbol" value="A"></label><label>Right symbol<input name="right_symbol" value="A"></label></div>
+<div class="pair"><label>Shutter<select name="shutter"><option value="open">open</option><option value="closed">closed</option></select></label><label>Trigger time ms<input name="elapsed_ms" type="number" value="0"></label></div>
+<div class="actions"><button type="button" id="frame-preview" class="secondary">Preview PNG</button><button type="button" id="frame-keep">Keep frame original</button></div>
+<img id="frame-image" hidden alt="Synthetic handover frame" style="max-width:100%">
+<p id="frame-readout" class="readout"></p>
+</form></details>
+<details class="card" open><summary>Acceptance over the real trigger-clock run</summary><form id="accept-form" class="pad fields">
+<label>Run title<input name="title" value="Actual handover run"></label>
+<div id="frame-picker" class="slots"></div>
+<button type="submit">Accept frame run</button>
+<p id="accept-readout" class="readout"></p>
+</form></details>
+<article class="card pad"><h2>Acceptance runs</h2><div id="run-list" class="scroll"></div></article>
+</div></div></section>
 <section id="measure" class="tab" hidden>
 <h1>Diagnostics</h1><p class="hint">Measure the source face, mechanical pivot, complete stop or existing drive sequence.</p>
 <div class="columns"><form class="card pad fields" id="measure-form">

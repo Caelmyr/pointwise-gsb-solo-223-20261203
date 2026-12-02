@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask,abort,jsonify,request,send_file
 from PIL import Image
 
-from . import archive,batching,collar,contact,demo,diagnostics,fabrication,mechanics,sourceqa,wheelmap
+from . import archive,batching,collar,contact,demo,diagnostics,fabrication,handover_service,mechanics,sourceqa,wheelmap
 from .domain import Assembly,Capture,Leaf,Module
 from .frame import MAX_UPLOAD
 from .store import Absent,Store,pack
@@ -337,6 +337,50 @@ def create_app(root=None):
         _,fresh=diagnostics.evaluate(store,module,inputs,inputs["registrations"])
         return jsonify(status="same" if pack(fresh.output)==pack(saved["result"]) else "changed",
                        exact_preview=fresh.picture==saved["preview"],result=fresh.output)
+
+    @web.post("/api/demo-handover")
+    def open_handover_demo():
+        return jsonify(demo.create_handover(store)),201
+
+    @web.post("/api/modules/<module>/handover/plan")
+    def plan_handover(module):
+        card,candidates=handover_service.plan(store,module,payload())
+        return jsonify(work_card=card.payload(),candidates=candidates)
+
+    @web.post("/api/modules/<module>/handovers")
+    def keep_handover(module):
+        result=handover_service.create_handover(store,module,payload())
+        return jsonify(handover=result),201
+
+    @web.get("/api/modules/<module>/handovers")
+    def list_handovers(module):
+        return jsonify(handovers=store.handovers(module))
+
+    @web.get("/api/modules/<module>/handovers/<handover>")
+    def view_handover(module,handover):
+        record,_=handover_service.get_handover(store,module,handover)
+        return jsonify(id=record["id"],created=record["created"],work_card=record["work_card"],
+                       candidates=record["candidates"],adopted=record["adopted"],
+                       runs=store.handover_runs(handover))
+
+    @web.post("/api/modules/<module>/handovers/<handover>/frame")
+    def synthetic_frame(module,handover):
+        result=handover_service.render_synthetic_frame(store,module,handover,payload())
+        png=result.pop("png",None)
+        if png is None:
+            return jsonify(result),201
+        return item(png,"image/png","handover-frame.png",request.args.get("download")=="yes")
+
+    @web.post("/api/modules/<module>/handovers/<handover>/accept")
+    def accept_handover(module,handover):
+        result=handover_service.accept(store,module,handover,payload())
+        return jsonify(run=result),201
+
+    @web.get("/api/modules/<module>/handovers/<handover>/archive")
+    def handover_archive(module,handover):
+        run=request.args.get("run")
+        raw=handover_service.archive_bytes(store,module,handover,run)
+        return item(raw,"application/zip","flipleaf-handover.zip",True)
 
     @web.post("/api/archive/check")
     def check_archive():

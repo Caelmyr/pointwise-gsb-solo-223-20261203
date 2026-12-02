@@ -4,6 +4,7 @@ from io import BytesIO
 
 from PIL import Image,ImageDraw,ImageFont
 
+from . import handover
 from .domain import Capture,Leaf,Module
 from .mechanics import align,register_retained
 
@@ -122,3 +123,65 @@ def create(store):
     order=register_retained(store,module,{"title":"Registered workshop order","route":inventory,"zero":0,"window_code":"window-a"})
     return {"id":module,"order":order["id"],"masters":masters,"witnesses":receipts,"counter_marks":COUNTER,
             "unknown":unknown,"wrong":wrong,"notice":"All images and stop readings are demonstrative."}
+
+
+HANDOVER_MODULE={"name":"Two-wheel handover trainer · generated","serial":"TRAIN-HANDOVER",
+                 "width_mm":88,"height_mm":60,"stations":6,"pitch_mm":1.0,
+                 "hinge_diameter_mm":3.2,"hinge_edge_mm":5,
+                 "notes":"Two generated spare six-stop wheels for the sign handover exercise. No real hardware is claimed."}
+
+
+def _six_stop_wheel(store,module,options,prefix):
+    """Build one synthetic six-stop wheel: forward zero shows A, next stop B.
+
+    Six distinct leaves alternate A and B.  A stop shows its current leaf's upper
+    half and the previous leaf's lower half, so every stop synthesises one
+    complete glyph; advancing one stop moves A to B and back around the cycle.
+    """
+    glyphs=list(handover.STOP_CODES.values())
+    inventory=[]
+    for i in range(6):
+        letter=glyphs[i%2]
+        nxt=glyphs[(i+1)%2]
+        serial=f"{prefix}-F{i}"
+        leaf=store.add_leaf(module,Leaf.read({"serial":serial,"material":"Generated card stock","thickness_mm":.4}))
+        top=inserted(store,module,{"title":f"{serial} · {letter} upper","kind":"leaf","serial":serial,
+                     "side":"top","label":letter},halves(letter,"top"),options,leaf,
+                     physical_holes=options.holes("top"))
+        bottom=inserted(store,module,{"title":f"{serial} · {nxt} following lower","kind":"leaf","serial":serial,
+                     "side":"next-bottom","label":nxt},halves(nxt,"next-bottom"),options,leaf,
+                     physical_holes=options.holes("next-bottom"))
+        inventory.append({"leaf_id":leaf,"top_capture":top,"lower_capture":bottom})
+    saved=register_retained(store,module,{"title":f"{prefix} retained spare wheel","route":inventory,
+                                          "zero":0,"window_code":f"window-{prefix.lower()}"})
+    return saved["id"]
+
+
+def insert_frame(store,module,png,caption,elapsed,serial):
+    """Keep one native 819x324 handover frame as an independent motion original."""
+    capture=Capture.read({"title":caption,"kind":"motion","serial":serial,"station":"",
+                          "display":"dual-window","elapsed_ms":elapsed},module)
+    name=f"{serial}-{int(elapsed)}.png"
+    return store.add_photo(module,capture,png,None,name,None)
+
+
+def create_handover(store):
+    """Generate the two spare wheels, their retained orders, and the work card."""
+    options=Module.read(HANDOVER_MODULE,synthetic=True)
+    module=store.add_module(options)
+    left_order=_six_stop_wheel(store,module,options,"L")
+    right_order=_six_stop_wheel(store,module,options,"R")
+    card={
+        "title":"AA to BB handover trainer",
+        "left_assembly":left_order,"right_assembly":right_order,
+        "start_symbols":["A","A"],"target_symbols":["B","B"],
+        "approved_combinations":[["A","A"],["A","B"],["B","B"]],
+        "left_code_point":list(handover.CODE_POINTS[0]),"right_code_point":list(handover.CODE_POINTS[1]),
+        "left_delay":[60,110],"right_delay":[80,120],
+        "shutter_point":list(handover.SHUTTER_POINT),
+        "shutter_closed":list(handover.SHUTTER_CLOSED),"shutter_open":list(handover.SHUTTER_OPEN),
+        "stop_code_map":[[code,symbol] for code,symbol in sorted(handover.STOP_CODES.items())],
+        "deadline_ms":180,"max_cover_ms":65,
+    }
+    return {"id":module,"left_order":left_order,"right_order":right_order,"work_card":card,
+            "notice":"Generated two-wheel trainer; all frames and code readings are demonstrative."}
