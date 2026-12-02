@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlipLeaf Bench</title><link rel="stylesheet" href="/assets/bench.css"></head>
+<body>
+<header><div class="identity"><span aria-hidden="true" class="flag">F</span><div><strong>FlipLeaf Bench</strong><small>Mechanical display workshop</small></div></div><button id="demo">Open example wheel</button></header>
+<div class="workspace">
+<aside class="rail">
+  <label for="module-select">Module library</label><select id="module-select"></select><button class="secondary" id="new-module">New module</button>
+  <p id="module-physical"></p><h2>Evidence originals</h2><div id="photo-list"></div>
+</aside>
+<main>
+<nav aria-label="Workshop pages"><button data-tab="photos" class="active">Originals</button><button data-tab="wheel">Wheel &amp; prints</button><button data-tab="receipts">Stop receipts</button><button data-tab="measure">Diagnostics</button></nav>
+<p id="status" role="status"></p><div id="synthetic" class="alert" hidden>Generated practice photos and simulated wheel. These readings are not field observations.</div>
+<section id="photos" class="tab">
+<h1>Originals</h1><p class="hint">Keep the leaf's two originals distinct from the installed stop photographs.</p>
+<div class="columns"><article class="card">
+<div class="strip"><strong id="photo-heading">Camera original</strong><div class="actions"><button class="secondary" id="view-source">Original</button><button class="secondary" id="view-registered">Mapped</button><button class="secondary" id="view-support">Support</button></div></div>
+<div id="source-bay"><span id="source-empty">Select a photograph to view it.</span><img id="source-photo" hidden alt="Source photograph"><div id="source-marks"></div></div>
+<div class="pad"><div class="actions"><button id="register">Mark four corners</button><button id="clear-registration" class="secondary">Clear marks</button><a hidden id="source-file" download>Download original</a></div><p id="source-detail" class="readout"></p></div>
+</article><div class="stack">
+<details class="card" open><summary>Add a physical leaf</summary><form class="pad fields" id="leaf-form">
+<label>Leaf serial<input name="serial" placeholder="F-03" required></label>
+<div class="pair"><label>Material<input name="material"></label><label>Thickness (mm)<input type="number" step="any" name="thickness_mm" value=".4"></label></div>
+<button type="submit">Keep leaf</button></form></details>
+<details class="card"><summary>Upload a photograph</summary><form class="pad fields" id="photo-form">
+<label>Caption<input name="title" required></label><div class="pair"><label>Kind<select name="kind"><option value="leaf">Isolated leaf</option><option value="art">Artwork master</option><option value="stop">Installed stop</option><option value="motion">Motion frame</option></select></label><label>Original serial<input name="serial" placeholder="F-03" required></label></div>
+<div class="pair"><label>Physical leaf<select name="leaf_id" data-pick="leaves"></select></label><label>Face<select name="side"><option value="top">Upper now</option><option value="next-bottom">Lower after next step</option></select></label></div>
+<div class="pair"><label>Label described on face<input name="label"></label><label>Camera framing<select name="camera_view"><option value="upright">Reading orientation</option><option value="mirror-x">Mirrored left to right</option><option value="turn-around">Turned half a turn</option></select></label></div>
+<div class="pair"><label>Observed counter<input type="number" min="0" name="station"></label><label>Viewing window tag<input name="display" placeholder="window-a"></label></div>
+<label>Elapsed camera time (ms)<input type="number" min="0" step="any" name="elapsed_ms"></label><label>Image<input type="file" name="image" accept="image/*" required></label><label>Acquisition support mask<input type="file" name="support" accept=".png,.tif,.tiff"></label><button type="submit">Keep original</button>
+</form></details>
+<details class="card"><summary>Import a set of photos</summary><form id="batch-form" class="pad fields"><label>Originals ZIP<input name="archive" type="file" accept=".zip" required></label><div class="actions"><button name="action" value="preview" type="submit" class="secondary">Check files</button><button name="action" value="keep" type="submit">Keep set</button></div><div id="batch-result" class="readout"></div></form></details>
+</div></div>
+</section>
+<section id="wheel" class="tab" hidden>
+<h1>Wheel &amp; prints</h1><p class="hint">At each forward stop the upper face comes from the current leaf and the lower face from the previous leaf.</p>
+<div class="columns"><article class="card"><div class="strip"><strong>Installed stop</strong><label class="inline">Retained order<select id="order-choice" data-pick="assemblies"></select></label></div>
+<div id="stop-screen"><span id="wheel-empty">Select a retained order.</span><img hidden id="stop-image" alt="Upper and lower at the chosen stop"></div>
+<div class="pad"><div class="actions"><button id="prior" class="secondary">Previous stop</button><button id="next">Advance one</button><span id="stop-status"></span></div><p id="face-line" class="readout"></p><div id="downloads" class="actions"></div></div>
+</article><div class="stack"><details class="card" open><summary>Record an installed order</summary>
+<form id="order-form" class="pad fields"><label>Order title<input name="title" required></label><div class="pair"><label>Zero is at position<input name="zero" type="number" min="0" value="0"></label><label>Window tag<input name="window_code" value="window-a"></label></div>
+<div id="order-slots" class="slots"></div><div class="actions"><button id="preview-order" class="secondary" type="button">Check order</button><button type="submit">Keep order</button></div><p id="order-reading" class="readout"></p>
+</form></details><details class="card"><summary>Print an explicit glyph sequence</summary><form id="art-print" class="pad fields"><label>Complete symbols in installed order<input name="labels" placeholder="A,B,C,D,E,F" required></label><div class="pair"><label>Paper<select name="paper"><option>A4</option><option>Letter</option></select></label><label>Duplex flip<select name="flip_type"><option value="long">Long edge</option><option value="short">Short edge</option></select></label></div><button type="submit">Download replacement artwork PDF</button></form></details>
+</div></div><div id="stop-list" class="stops"></div></section>
+<section id="receipts" class="tab" hidden>
+<h1>Stop receipts</h1><p class="hint">Check independently captured stopped positions against the retained physical order.</p>
+<div class="columns"><div class="card pad fields">
+<label>Retained order<select id="receipt-order" data-pick="assemblies"></select></label>
+<form id="receipt-form" class="fields"><label>Receipt title<input name="title" required></label><div id="receipt-selectors" class="slots"></div>
+<label>Physical counter marks (optional JSON, most significant first)<textarea name="counter" rows="2" placeholder="[[54,290],[94,290],[134,290]]"></textarea></label><button type="submit">Check independent stops</button></form>
+</div><div class="stack"><article class="card pad"><h2>Saved receipts</h2><div id="receipt-list"></div><div id="receipt-rows" class="scroll"></div></article><details class="card"><summary>Check a bundle</summary><form id="check-bundle" class="pad fields"><label>Evidence ZIP<input name="archive" type="file" accept=".zip" required></label><button>Verify bytes</button></form></details></div></div>
+</section>
+<section id="measure" class="tab" hidden>
+<h1>Diagnostics</h1><p class="hint">Measure the source face, mechanical pivot, complete stop or existing drive sequence.</p>
+<div class="columns"><form class="card pad fields" id="measure-form">
+<label>Operation<select id="operation" name="operation"></select></label>
+<label data-parameter="capture">Source<select name="capture" data-pick="photos"></select></label>
+<label data-parameter="second">Second photo<select name="second" data-pick="photos"></select></label>
+<label data-parameter="assembly">Retained order<select name="assembly" data-pick="assemblies"></select></label>
+<label data-parameter="station">Counter station<input name="station" type="number" min="0" value="0"></label>
+<label data-parameter="captures">Motion exposures<select name="captures" data-pick="stops" multiple size="7"></select></label>
+<label data-parameter="position">Sample position<input name="position" placeholder="[24,18]"></label>
+<label data-parameter="check">Camera check<select id="optics-check" name="check"></select></label>
+<label>Operation parameters (JSON)<textarea name="options" rows="4" placeholder="{}"></textarea></label>
+<button type="submit">Measure</button><div class="pair"><label>Finding title<input name="title"></label><button id="keep-finding" class="secondary" type="button">Keep finding</button></div>
+<label>Saved finding<select id="select-finding" data-pick="findings"></select></label><button type="button" id="replay" class="secondary">Recompute saved finding</button></form>
+<article class="card"><div class="strip"><strong id="result-title">Measurement</strong></div><div class="pad"><div id="metrics"></div><img id="diagnostic-image" hidden alt="Measurement overlay"><details id="raw-out" hidden><summary>Detailed readings</summary><pre id="diagnostics-data"></pre></details></div></article></div></section>
+</main></div>
+<dialog id="module-modal"><form id="module-form" class="fields"><h2>New physical module</h2>
+<label>Module title<input name="name" required></label><label>Bench serial<input name="serial" value="bench"></label><div class="pair"><label>Leaf width (mm)<input name="width_mm" type="number" value="88" step="any"></label><label>Leaf height (mm)<input name="height_mm" type="number" value="30" step="any"></label></div><div class="pair"><label>Stops<input name="stations" type="number" value="6" min="3" max="60"></label><label>Analysis pitch (mm)<input name="pitch_mm" type="number" value=".5" step="any"></label></div>
+<div class="pair"><label>Pivot diameter<input name="hinge_diameter_mm" type="number" value="2.8" step="any"></label><label>Pivot inset<input name="hinge_edge_mm" type="number" value="4" step="any"></label></div>
+<div class="actions"><button type="submit">Create module</button><button type="button" class="secondary" id="cancel-module">Cancel</button></div></form></dialog>
+<script defer src="/assets/bench.js"></script></body></html>
